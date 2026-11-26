@@ -1,0 +1,55 @@
+train.jsonl (12.9M sessions, ~10.5GB)
+        │
+        ▼
+① ANALYSE TEMPORELLE
+        │   Trouver ts_min, ts_max → dataset = 28 jours
+        ▼
+② SAMPLING (5%, temporel + aléatoire)
+        │   Cutoff = dernière semaine (Aug 21)
+        ├──→ train_sample.jsonl  (~380k sessions, 3 premières semaines)
+        └──→ valid_sample.jsonl  (~265k sessions, dernière semaine)
+        │
+        ▼
+③ APLATISSEMENT (jsonl → DataFrame Polars)
+        ├──→ train_flat.parquet  (3.9M lignes)
+        └──→ valid_flat.parquet  (6.9M lignes)
+        │
+        ▼
+④ SPLIT VALID (last-event split)
+        ├──→ valid_input.parquet   (6.7M lignes)  ← input du modèle
+        └──→ valid_labels.parquet  (266k lignes)  ← ground truth
+        │
+        ▼
+⑤ CO-VISITATION MATRIX (sur train_flat)
+        │   Fenêtre glissante de 5 items
+        └──→ covisit_matrix.parquet (13.2M paires)
+        │
+        ▼
+⑥ GÉNÉRATION DES CANDIDATS (3 sources)
+        │   Source 1 : Co-visitation       (~20 candidats)
+        │   Source 2 : Items déjà vus       (~10 candidats)
+        │   Source 3 : Top items populaires (~20 candidats)
+        └──→ candidates_enriched.parquet (14.1M lignes)
+        │
+        ▼
+⑦ FEATURE ENGINEERING
+        │   - Score co-visitation
+        │   - Popularité item (clicks, carts, orders, ratio)
+        │   - Stats session (longueur, durée, unique items)
+        │   - Item déjà vu dans la session
+        ├──→ features_clicks.parquet (14.1M lignes | 100k positifs)
+        ├──→ features_carts.parquet  (14.1M lignes |   9k positifs)
+        └──→ features_orders.parquet (14.1M lignes |  11k positifs)
+        │
+        ▼
+⑧ ENTRAÎNEMENT (3 modèles LightGBM séparés)
+        ├──→ lgb_clicks.txt
+        ├──→ lgb_carts.txt
+        └──→ lgb_orders.txt
+        │
+        ▼
+⑨ ÉVALUATION (Recall@20)
+        │   clicks  : 36.51%
+        │   carts   : 70.37%
+        │   orders  : 78.12%
+        └──→ Score final pondéré (0.1×clicks + 0.3×carts + 0.6×orders)
